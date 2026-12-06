@@ -37,10 +37,6 @@ jobs:
         with:
           fetch-depth: 1          # 只取最新一次提交，仓库历史有 190MB+，全量拉太慢
 
-      - name: Setup Pages
-        id: pages
-        uses: actions/configure-pages@v4
-
       - name: Get config.json
         run: |
           echo "====== check config.josn file ======"
@@ -223,28 +219,6 @@ jobs:
           git add .
           git commit -a -m '🎉auto update by Gmeek action' || echo "nothing to commit"
           git push || echo "nothing to push"
+          # 部署方式：Pages 直接读 main 分支的 /docs（2026-12-06 从 artifact 部署改过来），
+          # 所以这里 push 完就是发布，不再需要 upload-pages-artifact + deploy job。
           sleep 3
-          
-      - name: Upload artifact
-        uses: actions/upload-pages-artifact@v3
-        with:
-          path: 'docs/.'
-          
-  deploy:
-    name: Deploy blog
-    runs-on: ubuntu-24.04
-    needs: build
-    permissions:
-      contents: write
-      pages: write
-      id-token: write
-    concurrency:
-      group: "pages"
-      cancel-in-progress: false
-    environment:
-      name: github-pages
-      url: ${{ steps.deployment.outputs.page_url }}
-    steps:
-      - name: Deploy to GitHub Pages
-        id: deployment
-        uses: actions/deploy-pages@v4

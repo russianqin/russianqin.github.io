@@ -52,6 +52,14 @@ THIRD_PARTY_LOCALIZE = (
 )
 SEO_MARK = "<!-- optimized:seo -->"  # 幂等标记：重复运行不会重复插入
 
+# 自制页（sync_curated / sync_gallery / sync_topics 的 build_head）已经写过 canonical，
+# 这里再插一条就会出现两个相同的 <link rel="canonical">。插入前先检测。
+CANONICAL_RE = re.compile(r"<link\b[^>]*rel=[\"']canonical[\"']", re.I)
+
+
+def has_canonical(text):
+    return bool(CANONICAL_RE.search(text))
+
 # 正文之后的模板内容（用来切出 #postBody 的范围）
 POST_BODY_START = re.compile(r'<div class="markdown-body" id="postBody">', re.I)
 POST_BODY_STOP = re.compile(r'<div style="font-size:small', re.I)
@@ -391,7 +399,9 @@ def process_post(path, meta, ctx):
         text = set_meta(text, "property", "article:published_time", iso_datetime(meta["date"], ctx["tz"]))
     text = title_with_site(text, ctx["title"])
 
-    extras = [preconnect_hints(), '<link rel="canonical" href="%s">' % esc_attr(canonical)]
+    extras = [preconnect_hints()]
+    if not has_canonical(text):
+        extras.append('<link rel="canonical" href="%s">' % esc_attr(canonical))
     extras.append(jsonld(build_post_jsonld(meta, description, og_image, ctx)))
 
     index = ctx["order_index"].get(meta["num"])
@@ -482,7 +492,10 @@ def process_page(path, ctx):
             "isPartOf": {"@type": "Blog", "name": ctx["title"], "url": site + "/"},
         }
 
-    extras = [preconnect_hints(), '<link rel="canonical" href="%s">' % esc_attr(canonical), jsonld(data)]
+    extras = [preconnect_hints()]
+    if not has_canonical(text):
+        extras.append('<link rel="canonical" href="%s">' % esc_attr(canonical))
+    extras.append(jsonld(data))
     if SEO_MARK not in text:
         text = insert_into_head(text, SEO_MARK + "".join(extras))
     text = move_stray_styles(text)
@@ -633,7 +646,7 @@ def prune_stale_posts(docs):
         return removed
     for page in sorted(post_dir.glob("*.html")):
         text, _ = read_source(page)
-        match = re.search(r'github\\.com/[^"\\s]*?/issues/(\\d+)', text)
+        match = re.search(r'github\.com/[^"\s]*?/issues/(\d+)', text)
         if not match:
             continue
         number = match.group(1)
@@ -644,53 +657,6 @@ def prune_stale_posts(docs):
             except OSError:
                 pass
     return removed
-
-
-def reorder_header_icons(docs):
-    """顶栏图标排成固定顺序：文章收藏、读书心得、莫斯科生存攻略、日日新、个人页面。"""
-    order = ["Curated Articles", "读书心得", "莫斯科生存攻略", "日日新", "个人页面"]
-    anchor_re = re.compile(r'<a\b[^>]*class="btn btn-invisible circle"[^>]*>.*?</a>', re.S)
-    title_re = re.compile(r'title="([^"]*)"')
-    dirs = [docs] + [docs / name for name in ("post", "curated", "reading")]
-    changed = 0
-    for folder in dirs:
-        if not folder.is_dir():
-            continue
-        for page in sorted(folder.glob("*.html")):
-            text, crlf = read_source(page)
-            header_start = text.find('<div id="header">')
-            content_start = text.find('<div id="content">')
-            if header_start < 0 or content_start < header_start:
-                continue
-            header = text[header_start:content_start]
-            selected = []
-            for anchor in anchor_re.findall(header):
-                match = title_re.search(anchor)
-                if match and match.group(1) in order:
-                    selected.append((match.group(1), anchor))
-            if len(selected) < 2:
-                continue
-            spans = []
-            for title, anchor in selected:
-                pos = header.find(anchor)
-                spans.append((pos, pos + len(anchor), title, anchor))
-            spans.sort()
-            block = header[spans[0][0]:spans[-1][1]]
-            rest = block
-            for _, _, _, anchor in spans:
-                rest = rest.replace(anchor, "")
-            if rest.strip():
-                continue
-            current = [item[2] for item in spans]
-            wanted = sorted(current, key=order.index)
-            if current == wanted:
-                continue
-            ordered_html = "".join(anchor for _, _, _, anchor in sorted(spans, key=lambda item: order.index(item[2])))
-            new_header = header[:spans[0][0]] + ordered_html + header[spans[-1][1]:]
-            text = text[:header_start] + new_header + text[content_start:]
-            write_source(page, text, crlf)
-            changed += 1
-    return changed
 
 
 def strip_reading_entry(docs):
@@ -857,15 +823,18 @@ def main():
         except Exception as exc:  # noqa: BLE001
             log("处理文章 %s 失败：%s" % (page.name, exc))
 
-    icons = reorder_header_icons(docs)
     cleaned = strip_reading_entry(docs)
-    log("顶栏图标排序：%d 个页面；首页入口残留清理：%s" % (icons, "已清理" if cleaned else "无"))
+    log("首页入口残留清理：%s" % ("已清理" if cleaned else "无"))
 
     pager, pager_total = rebuild_pagination(docs)
     log("分页导航：重建 %d 个页面（共 %d 页）" % (pager, pager_total))
 
     total = build_sitemap(docs, ctx)
     build_404(docs, ctx)
+    # Pages 从 main 分支的 /docs 直接发布（2026-12-06 起不再走 artifact），这个模式下
+    # GitHub 会跑 Jekyll —— 必须有 .nojekyll 才会原样发布。docs/ 每轮都会被 Gmeek
+    # 覆盖，所以这个空文件每次构建都要重新生成。
+    (docs / ".nojekyll").write_text("", encoding="utf-8")
     localized = localize_third_party(docs)
     synced = sync_static(root, docs)
     log(

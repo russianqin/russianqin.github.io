@@ -27,9 +27,13 @@ config.json 触发 push → runAll，隐患一次全炸。
 
 ## 补丁做的事
 
-1. 注入 `_gm_all_open_issues(repo)`：先用列表接口尽量拿，再**按 issue 编号
-   把区间里的缺口逐个补齐**（`repo.get_issue(n)` 单取不受游标分页影响，
-   #100 / #250 实测都能正常返回）。列表接口将来修好了，补齐循环一次都不跑。
+1. 注入 `_gm_all_open_issues(repo)`：先用列表接口尽量拿，再**把上次构建缓存里
+   有、这次列表没返回的编号逐个补齐**（`repo.get_issue(n)` 单取不受游标分页
+   影响，#100 / #250 实测都能正常返回）。
+   2026-12-06 起只补缓存里有的编号：原来是对 1..max 全扫，已关闭 / 已删除 /
+   编号空洞也要各发一次请求，而它们查回来注定被丢弃，纯属浪费。
+   列表接口彻底不可用（第一页就挂）时仍退回「按 1..max 全扫」，因为那时
+   无法判断哪些编号还 open。
 2. 把 `runAll()` 里的 `issues=self.repo.get_issues()` 换成上面这个函数。
 3. 加一道保险：本次拿到的 issue 数明显少于 blogBase.json 缓存（默认跌破 80%）
    就**抛异常让构建失败**。构建失败 → docs 不会被覆盖 → 线上保持上一版完整内容，
@@ -88,6 +92,20 @@ def _gm_cached_max_number():
     return best
 
 
+def _gm_cached_numbers():
+    """缓存里出现过的全部 issue 编号（postListJson + singeListJson 的 P<digits> 键）。"""
+    try:
+        with open("blogBase.json", "r", encoding="utf-8") as _f:
+            _old = _gm_json.loads(_f.read())
+    except Exception:
+        return set()
+    numbers = set()
+    for _key in list(_old.get("postListJson") or {}) + list(_old.get("singeListJson") or {}):
+        if _key[:1] == "P" and _key[1:].isdigit():
+            numbers.add(int(_key[1:]))
+    return numbers
+
+
 def _gm_is_pull_request(issue):
     """PR 也会出现在 issues 列表里，别把它当文章渲染成页面。
 
@@ -140,8 +158,13 @@ def _gm_all_open_issues(repo):
         if latest:
             latest += 20
         print("issues list unusable, scanning 1..%d by number instead" % latest)
+        missing = list(range(1, latest + 1))
+    else:
+        # 列表接口能用：只补「上次构建里有、这次列表没返回」的编号。
+        # 已关闭 / 已删除 / 编号空洞都不在缓存里，不会再为它们白白发请求
+        # （2026-12-06 改：原来是对 1..max 全扫，历史上每个关掉/删掉的编号都要各查一次）。
+        missing = sorted(n for n in _gm_cached_numbers() if n not in found)
 
-    missing = [n for n in range(1, latest + 1) if n not in found]
     if missing:
         print("backfill %d issues by number (list returned %d, newest #%d)"
               % (len(missing), len(found), latest))
