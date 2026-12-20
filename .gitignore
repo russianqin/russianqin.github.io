@@ -2,3 +2,4 @@ __pycache__/
 *.pyc
 .wzsc-source/
 data/shilue-merged.md
+.workbuddy/

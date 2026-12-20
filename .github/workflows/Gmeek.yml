@@ -30,7 +30,12 @@ jobs:
       group: gmeek-build
       cancel-in-progress: true
     if: ${{ github.event.repository.owner.id == github.event.sender.id || github.event_name == 'schedule' }}
-    permissions: write-all
+    # 最小权限：这一步要 push 产物（contents），sync_local_posts / sync_refreshment 还要
+    # 新建、改写、关闭 Issue（issues）。原来写的 write-all 把 actions / packages / pages
+    # 等全都给了，而这个流程里会跑到第三方代码（clone 下来的 Meekdai/Gmeek），没必要给它那么大的权。
+    permissions:
+      contents: write
+      issues: write
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -79,6 +84,13 @@ jobs:
       # 这一步给排序键补上 issue 编号，让整批文章读起来是连贯的倒序。
       - name: Patch Gmeek (post list order)
         run: python scripts/patch_gmeek_plist_order.py /opt/Gmeek/Gmeek.py
+
+      # 同标题的两个 Issue（同一篇文章的知乎版 / 豆瓣版 / 微博版）会算出同一个文件名，
+      # 后写的覆盖先写的：列表里两条指向同一页，另一版正文在站上消失
+      # （2026-12 查出 6 对）。这一步让同名的按编号错开：编号最小的保留原名，其余加 -编号。
+      # 依赖上一条 paging 补丁的「按编号升序」遍历，顺序不能调换。
+      - name: Patch Gmeek (duplicate slug)
+        run: python scripts/patch_gmeek_dup_slug.py /opt/Gmeek/Gmeek.py
 
       - name: Install dependencies
         run: |

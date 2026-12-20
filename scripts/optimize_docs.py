@@ -602,6 +602,45 @@ def sync_static(root, docs):
     return count
 
 
+# 旧文归档（旧文归档 · 知乎/豆瓣/微博）的正文图片仍指向 raw.githubusercontent.com。
+# 那个域名在国内经常连不上，而且每张图都要多一次跨域握手；真源其实就在本仓库的
+# data/legacy-images/（275 个 webp，19MB）。构建时拷到 docs/legacy-images/，再把
+# 页面里的外链换成本站路径。optimize 每轮都会重跑，所以不会被子下一次 Gmeek 覆盖。
+LEGACY_IMG_REMOTE = (
+    "https://raw.githubusercontent.com/russianqin/russianqin.github.io/main"
+    "/data/legacy-images/"
+)
+LEGACY_IMG_LOCAL = "/legacy-images/"
+# og:image / twitter:image / JSON-LD 里的图片地址必须是绝对 URL（社交抓取器和结构化
+# 数据解析器不认相对路径），所以统一换成本站的绝对地址，img src 用它也一样能用。
+
+
+def localize_legacy_images(root, docs, site):
+    """旧文图片改本站托管：data/legacy-images → docs/legacy-images，并改写页面外链。"""
+    src_dir = root / "data" / "legacy-images"
+    if not src_dir.is_dir():
+        return 0, 0
+    dst_dir = docs / "legacy-images"
+    dst_dir.mkdir(exist_ok=True)
+    copied = 0
+    for item in sorted(src_dir.iterdir()):
+        if not item.is_file():
+            continue
+        target = dst_dir / item.name
+        if not target.exists() or target.stat().st_size != item.stat().st_size:
+            target.write_bytes(item.read_bytes())
+            copied += 1
+    target_prefix = site.rstrip("/") + LEGACY_IMG_LOCAL
+    rewritten = 0
+    for path in sorted(docs.rglob("*.html")):
+        text, crlf = read_source(path)
+        if LEGACY_IMG_REMOTE not in text:
+            continue
+        write_source(path, text.replace(LEGACY_IMG_REMOTE, target_prefix), crlf)
+        rewritten += 1
+    return copied, rewritten
+
+
 def localize_third_party(docs):
     """把页面里的第三方阻塞资源换成本站副本，省掉跨域 DNS/TLS 的等待时间。"""
     count = 0
@@ -837,6 +876,9 @@ def main():
     (docs / ".nojekyll").write_text("", encoding="utf-8")
     localized = localize_third_party(docs)
     synced = sync_static(root, docs)
+    legacy_copied, legacy_pages = localize_legacy_images(root, docs, site)
+    if legacy_copied or legacy_pages:
+        log("旧文图片本地化：拷入 %d 个文件，改写 %d 个页面" % (legacy_copied, legacy_pages))
     log(
         "完成：%d 个页面、%d 篇文章，sitemap %d 条，静态资源 %d 个，第三方资源本地化 %d 个页面（站点 %s）"
         % (pages, posts, total, synced, localized, site)
