@@ -2756,6 +2756,11 @@
     <priority>0.4</priority>
   </url>
   <url>
+    <loc>https://russianqin.github.io/curated/514.html</loc>
+    <changefreq>monthly</changefreq>
+    <priority>0.4</priority>
+  </url>
+  <url>
     <loc>https://russianqin.github.io/reading/rongzhai-suibi-1-00.html</loc>
     <changefreq>monthly</changefreq>
     <priority>0.4</priority>
@@ -6841,6 +6846,12 @@
   <url>
     <loc>https://russianqin.github.io/post/bo-ji-ji-lu-%2030%EF%BC%9A12%20-yue-%2028%20-ri-%EF%BC%8C-di-san-zu-duan-zai-er-shi.html</loc>
     <lastmod>2026-12-28</lastmod>
+    <changefreq>monthly</changefreq>
+    <priority>0.8</priority>
+  </url>
+  <url>
+    <loc>https://russianqin.github.io/post/bo-ji-ji-lu-%2031%EF%BC%9A12%20-yue-%2030%20-ri-%EF%BC%8C-shou-yi-chang-%EF%BC%8C-er-shi-si-san-zu-lian-shang.html</loc>
+    <lastmod>2026-12-30</lastmod>
     <changefreq>monthly</changefreq>
     <priority>0.8</priority>
   </url>
