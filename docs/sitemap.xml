@@ -176,6 +176,11 @@
     <priority>0.5</priority>
   </url>
   <url>
+    <loc>https://russianqin.github.io/page38.html</loc>
+    <changefreq>weekly</changefreq>
+    <priority>0.5</priority>
+  </url>
+  <url>
     <loc>https://russianqin.github.io/page4.html</loc>
     <changefreq>weekly</changefreq>
     <priority>0.5</priority>
@@ -6852,6 +6857,12 @@
   <url>
     <loc>https://russianqin.github.io/post/bo-ji-ji-lu-%2031%EF%BC%9A12%20-yue-%2030%20-ri-%EF%BC%8C-shou-yi-chang-%EF%BC%8C-er-shi-si-san-zu-lian-shang.html</loc>
     <lastmod>2026-12-30</lastmod>
+    <changefreq>monthly</changefreq>
+    <priority>0.8</priority>
+  </url>
+  <url>
+    <loc>https://russianqin.github.io/post/bo-ji-ji-lu-%2032%EF%BC%9A1%20-yue-%201%20-ri-%EF%BC%8C-san-shi-er-zhan-zhu-%EF%BC%8C-xia-yi-chang-jiu-peng-xian.html</loc>
+    <lastmod>2027-01-01</lastmod>
     <changefreq>monthly</changefreq>
     <priority>0.8</priority>
   </url>
